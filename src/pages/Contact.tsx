@@ -51,20 +51,19 @@ export const Contact = () => {
     try {
       // Sauvegarder dans Supabase
       if (supabase) {
-        const { data: insertData, error: submitError } = await supabase
+        // Insertion sans relecture : le public peut écrire une demande mais pas
+        // lire la table (RLS, migration 20261129120000).
+        const { error: submitError } = await supabase
           .from('contact_requests')
           .insert([{
             ...formData,
             urgency: 'Planifier', // Valeur par défaut pour compatibilité
             budget_range: '' // Valeur par défaut pour compatibilité
           }] as any)
-          .select()
 
         if (submitError) {
           console.error('Erreur sauvegarde Supabase:', submitError)
           throw submitError
-        } else {
-          console.log('Données sauvegardées dans Supabase:', insertData)
         }
       }
 
