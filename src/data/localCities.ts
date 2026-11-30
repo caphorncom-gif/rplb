@@ -327,7 +327,7 @@ export const LOCAL_CITIES: Record<string, CityData> = {
     lng: 2.8833,
     description: 'Ville industrielle de la vallée de l\'Oise réputée pour sa verrerie, Thourotte s\'étire le long du canal latéral entre habitat ouvrier ancien, lotissements pavillonnaires et zones d\'activité. Entre maisons de brique à remettre aux normes et constructions récentes à équiper, les besoins électriques y sont variés : rénovation de tableau électrique, mise aux normes NF C 15-100, dépannage électrique urgent, installation neuve, éclairage, domotique et borne de recharge pour véhicule électrique. RPLB Électricité intervient à Thourotte et dans les communes voisines de la vallée (Le Plessis-Brion, Ribécourt-Dreslincourt, Coudun) pour les particuliers comme pour les professionnels. Artisan qualifié, intervention rapide, devis gratuit.',
     priority: 0.8,
-    meta_title: 'Électricien à Thourotte (60) | Dépannage & Rénovation | RPLB',
+    meta_title: 'Électricien à Thourotte (60150) | Dépannage & Rénovation | RPLB',
     meta_description:
       'RPLB, électricien à Thourotte (60150). Tableau électrique, mise aux normes, dépannage, installation neuve. Artisan qualifié — Devis gratuit ☎ 07 86 17 22 82',
   },
@@ -352,7 +352,7 @@ export const LOCAL_CITIES: Record<string, CityData> = {
     lng: 2.6000,
     description: 'Ville-pont sur les bords de l\'Oise, à mi-chemin entre Compiègne et Senlis, Pont-Sainte-Maxence associe un centre ancien, des quartiers résidentiels pavillonnaires et des secteurs d\'habitat collectif. Cette variété d\'habitations génère des besoins électriques différents : mise aux normes NF C 15-100 et rénovation de tableau électrique dans les logements anciens, installation neuve et domotique dans le pavillonnaire récent, sans oublier le dépannage électrique urgent. RPLB Électricité intervient à Pont-Sainte-Maxence et dans les communes proches (Saint-Martin-Longueau, Sacy-le-Grand) pour les particuliers et les professionnels. Artisan certifié, intervention rapide, devis gratuit.',
     priority: 0.9,
-    meta_title: 'Électricien à Pont-Sainte-Maxence (60) | RPLB Électricité',
+    meta_title: 'Électricien à Pont-Sainte-Maxence (60700) | Dépannage | RPLB',
     meta_description:
       'RPLB, électricien à Pont-Sainte-Maxence (60700). Mise aux normes, tableau électrique, dépannage, installation. Artisan certifié — Devis gratuit ☎ 07 86 17 22 82',
   },
@@ -397,7 +397,7 @@ export const LOCAL_CITIES: Record<string, CityData> = {
     lng: 2.9000,
     description: 'Ancienne capitale du Valois, Crépy-en-Valois associe un centre médiéval au bâti ancien et de vastes quartiers pavillonnaires prisés des familles qui travaillent à Paris grâce à la liaison ferroviaire directe. RPLB Électricité y intervient pour l\'ensemble de vos travaux électriques : dépannage urgent, rénovation électrique des maisons anciennes, mise aux normes NF C 15-100, modernisation et remplacement de tableaux électriques, ajout de prises, d\'éclairage et de circuits dédiés. Dans les logements récents et les pavillons, nous réalisons l\'installation électrique neuve, la domotique, le chauffage électrique et la pose de bornes de recharge pour véhicule électrique — un besoin croissant chez les actifs de la commune. Nos électriciens certifiés Qualifelec et RGE, avec plus de 25 ans d\'expérience, se déplacent à Crépy-en-Valois et dans les communes voisines (Vaumoise, Gondreville, Orrouy) du lundi au vendredi. Assurance décennale, devis gratuit et travaux garantis conformes aux normes.',
     priority: 0.9,
-    meta_title: 'Électricien à Crépy-en-Valois (60) | Dépannage & Rénovation | RPLB',
+    meta_title: 'Électricien à Crépy-en-Valois (60800) | Dépannage & Rénovation | RPLB',
     meta_description:
       'RPLB, électricien à Crépy-en-Valois (60800). Installation, dépannage, rénovation, mise aux normes, borne de recharge. Artisan certifié — Devis gratuit ☎ 07 86 17 22 82',
   },
@@ -510,7 +510,7 @@ export const LOCAL_CITIES: Record<string, CityData> = {
     lng: 3.0000,
     description: 'Ancienne cité épiscopale dominée par sa cathédrale Notre-Dame, Noyon mêle centre-ville ancien, quartiers pavillonnaires et zones d\'activité comme le Mont Renaud. RPLB Électricité y intervient pour tous vos travaux d\'électricité : dépannage urgent en cas de panne ou de disjonction, rénovation électrique des maisons anciennes du centre, mise aux normes NF C 15-100, remplacement et modernisation de tableaux électriques, ajout de circuits, prises et éclairage. Pour les logements neufs et les extensions, nous réalisons l\'installation électrique complète, la domotique, le chauffage électrique performant et la pose de bornes de recharge pour véhicule électrique. Nos électriciens certifiés Qualifelec et RGE, forts de plus de 25 ans d\'expérience, se déplacent à Noyon et dans les communes voisines (Sempigny, Suzoy, Salency, Genvry) du lundi au vendredi, avec assurance décennale et devis gratuit. Que vous soyez particulier ou professionnel, nous vous garantissons des travaux conformes et durables, à des tarifs transparents.',
     priority: 0.9,
-    meta_title: 'Électricien à Noyon (60) | Dépannage & Installation | RPLB',
+    meta_title: 'Électricien à Noyon (60400) | Dépannage & Installation | RPLB',
     meta_description:
       'RPLB électricien à Noyon (60400). Dépannage électrique, installation, rénovation, tableaux, prises. Intervention rapide — Devis gratuit ☎ 07 86 17 22 82',
   },
