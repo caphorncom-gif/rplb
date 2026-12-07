@@ -283,18 +283,10 @@ export const footerContent = {
     { path: '/about', label: 'À propos' },
   ],
   zoneHeading: "Zone d'intervention",
-  // Maillage interne vers les pages locales (SEO)
-  cityLinks: [
-    { slug: 'longueil-sainte-marie', name: 'Longueil-Sainte-Marie' },
-    { slug: 'compiegne', name: 'Compiègne' },
-    { slug: 'verberie', name: 'Verberie' },
-    { slug: 'pont-sainte-maxence', name: 'Pont-Sainte-Maxence' },
-    { slug: 'crepy-en-valois', name: 'Crépy-en-Valois' },
-    { slug: 'senlis', name: 'Senlis' },
-    { slug: 'chantilly', name: 'Chantilly' },
-    { slug: 'noyon', name: 'Noyon' },
-    { slug: 'montataire', name: 'Montataire' },
-  ],
+  // Maillage interne vers les pages locales (SEO) : les communes INDEXABLES,
+  // même liste et même ordre que la home (interventionCities). Avant le 07/12/2026,
+  // ce pied de page omettait Creil et Thourotte et pointait vers Verberie (noindex).
+  cityLinks: interventionCities,
   contactHeading: 'Contact',
   email: 'rplb.electricite@gmail.com',
   // Repli si VITE_BUSINESS_ADDRESS est absente.
