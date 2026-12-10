@@ -13,8 +13,10 @@
  *     quand la collecte (démarrée le 29/09/2026) couvre tout le mois. Clé d'API
  *     en lecture : UMAMI_API_KEY ou ~/.umami-token. Sans clé : bloc omis.
  *   - GSC : clics + impressions du mois vs mois précédent.
- * Topo SEO : lu depuis `rapports/<AAAA-MM>-seo-<client>.md` s'il existe
- *   (rédigé par Claude depuis la loop SEO hebdo). Sinon, placeholder + rappel.
+ * Texte du mois : lu depuis `rapports/<AAAA-MM>-seo-<client>.md` (rédigé par
+ *   Claude depuis la loop SEO hebdo) : « > » le verdict, « - » ce qu'on a fait
+ *   (3 puces), « ! » ce qu'on attend du client (2 au plus), « # » notes internes.
+ *   Le script signale ce qui manque ou dépasse 30 mots.
  *
  * Usage :
  *   node scripts/rapport-mensuel.mjs                 # tous les clients, mois écoulé
@@ -123,68 +125,147 @@ async function umamiTotals(websiteId, start, end) {
 }
 
 // --- rendu ----------------------------------------------------------------
+// Le mail se lit en une minute : verdict, trois chiffres avec flèche, deux
+// graphiques sur six mois, puis ce qu'on a fait et ce qu'on attend du client.
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
-const delta = (cur, prev) => {
+const nb = (n) => new Intl.NumberFormat('fr-FR').format(n)
+const NUIT = '#0a1b2e', OR = '#ffc53d', AMBRE = '#b45309', GRIS = '#6b7280', TEXTE = '#374151'
+const VERT = '#15803d', ORANGE = '#b45309', FOND = '#f7f4ed', TRAIT = '#e5e7eb'
+const FONT = 'Arial,Helvetica,sans-serif'
+
+// Sur de petits nombres un pourcentage ment (2 → 3 = « +50 % ») : on donne l'écart.
+function tendance(cur, prev, moisPrec) {
+  if (prev == null) return ''
   const d = cur - prev
-  if (d === 0) return `<span style="color:#6b7280">= stable</span>`
+  if (d === 0) return `<span style="color:${GRIS}">= comme en ${esc(moisPrec)}</span>`
   const up = d > 0
-  return `<span style="color:${up ? '#15803d' : '#b91c1c'}">${up ? '▲' : '▼'} ${up ? '+' : ''}${d} vs mois préc.</span>`
+  return `<span style="color:${up ? VERT : ORANGE};font-weight:bold">${up ? '▲' : '▼'} ${up ? '+' : '−'}${nb(Math.abs(d))}</span> <span style="color:${GRIS}">vs ${esc(moisPrec)}</span>`
 }
 
-function seoBlock(clientId, slug) {
+function tuile(valeur, libelle, note, accent) {
+  return `<td width="33%" valign="top" style="padding:5px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fff;border:1px solid ${TRAIT};border-radius:12px"><tr><td style="padding:16px 14px">
+      <div style="font:bold 30px/1 ${FONT};color:${accent ? AMBRE : NUIT}">${valeur}</div>
+      <div style="font:bold 11px ${FONT};color:${GRIS};letter-spacing:1px;text-transform:uppercase;padding-top:8px">${esc(libelle)}</div>
+      <div style="font:12px ${FONT};padding-top:6px">${note || '&nbsp;'}</div>
+    </td></tr></table></td>`
+}
+
+// Graphique en colonnes : tables et hauteurs en pixels, seule chose que Gmail rende partout.
+function colonnes(hist, cle, titre, couleur, hauteur = 100) {
+  const maxi = Math.max(...hist.map((x) => x[cle]), 1)
+  const barres = hist.map((x, i) => {
+    const dernier = i === hist.length - 1
+    const px = Math.max(Math.round((x[cle] / maxi) * hauteur), 3)
+    return `<td align="center" valign="bottom" style="padding:0 3px">
+      <div style="font:${dernier ? 'bold' : 'normal'} 12px ${FONT};color:${dernier ? NUIT : GRIS};padding-bottom:4px">${nb(x[cle])}</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="${px}" style="height:${px}px;background:${dernier ? couleur : '#e7e2d6'};font-size:0;line-height:0">&nbsp;</td></tr></table></td>`
+  }).join('')
+  const mois = hist.map((x, i) => `<td align="center" style="font:${i === hist.length - 1 ? 'bold' : 'normal'} 11px ${FONT};color:${i === hist.length - 1 ? NUIT : GRIS};padding-top:6px">${esc(x.court)}</td>`).join('')
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fff;border:1px solid ${TRAIT};border-radius:12px"><tr><td style="padding:14px 12px 12px">
+    <div style="font:bold 11px ${FONT};color:${GRIS};letter-spacing:1px;text-transform:uppercase;padding:0 3px 12px">${esc(titre)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${barres}</tr><tr>${mois}</tr></table>
+  </td></tr></table>`
+}
+
+// Texte du mois : `rapports/<AAAA-MM>-seo-<client>.md`
+//   « > … »  le verdict, une phrase            (30 mots au plus)
+//   « - … »  ce qu'on a fait, 3 puces au plus  (30 mots chacune)
+//   « ! … »  ce qu'on attend du client, 2 au plus (30 mots chacune)
+//   « # … »  notes internes, jamais dans le mail
+const LIMITE_MOTS = 30
+function lireTexte(clientId, slug) {
   const path = join(ROOT, 'rapports', `${slug}-seo-${clientId}.md`)
-  if (existsSync(path)) {
-    const lines = readFileSync(path, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean)
-    const items = lines.filter((l) => l.startsWith('-')).map((l) => `<li>${esc(l.replace(/^-\s*/, ''))}</li>`)
-    if (items.length) return { html: `<ul style="margin:0;padding-left:20px">${items.join('')}</ul>`, ready: true }
+  const t = { verdict: null, faits: [], actions: [], alertes: [], path: `rapports/${slug}-seo-${clientId}.md` }
+  if (!existsSync(path)) return t
+  for (const l of readFileSync(path, 'utf8').split('\n').map((x) => x.trim())) {
+    if (l.startsWith('>')) t.verdict = l.replace(/^>\s*/, '')
+    else if (l.startsWith('-')) t.faits.push(l.replace(/^-\s*/, ''))
+    else if (l.startsWith('!')) t.actions.push(l.replace(/^!\s*/, ''))
   }
-  return {
-    ready: false,
-    html: `<p style="color:#b45309;margin:0">⚠️ <em>À compléter : créer <code>rapports/${slug}-seo-${clientId}.md</code> (3-4 puces « - … » depuis la loop SEO du mois).</em></p>`,
+  const mots = (x) => x.split(/\s+/).length
+  if (t.verdict && mots(t.verdict) > LIMITE_MOTS) t.alertes.push(`verdict : ${mots(t.verdict)} mots (maximum ${LIMITE_MOTS})`)
+  if (t.faits.length > 3) t.alertes.push(`${t.faits.length} puces « - » (maximum 3)`)
+  if (t.actions.length > 2) t.alertes.push(`${t.actions.length} lignes « ! » (maximum 2)`)
+  for (const x of [...t.faits, ...t.actions]) {
+    if (mots(x) > LIMITE_MOTS) t.alertes.push(`${mots(x)} mots (maximum ${LIMITE_MOTS}) : « ${x.slice(0, 50)}… »`)
   }
+  return t
 }
 
-function renderEmail(client, win, calls, gsc, seo, umami) {
-  const totalContacts = calls.cur.phone_call + calls.cur.contact_form
-  const prevContacts = calls.prev.phone_call + calls.prev.contact_form
-  return `<!doctype html><html lang="fr"><body style="margin:0;background:#f7f4ed;font-family:Arial,Helvetica,sans-serif;color:#0a1b2e">
-  <div style="max-width:600px;margin:0 auto;padding:24px">
-    <div style="background:#0a1b2e;color:#fff;border-radius:16px;padding:28px 24px">
-      <p style="margin:0 0 4px;color:#ffc53d;font-size:13px;letter-spacing:2px;text-transform:uppercase">Votre site en ${esc(win.label)}</p>
+const aCompleter = (quoi, t) =>
+  `<p style="color:${AMBRE};margin:0;font:14px ${FONT}">⚠️ <em>À compléter : ${quoi} dans <code>${t.path}</code>.</em></p>`
+
+const section = (titre, contenu) => `
+    <div style="background:#fff;border:1px solid ${TRAIT};border-radius:12px;padding:20px 22px;margin:14px 5px">
+      <p style="margin:0 0 12px;font:bold 12px ${FONT};text-transform:uppercase;letter-spacing:1px;color:${AMBRE}">${titre}</p>
+      ${contenu}
+    </div>`
+
+function liste(items, puce) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${items.map((x, i) => `
+      <tr><td width="26" valign="top" style="font:bold 15px/1.5 ${FONT};color:${AMBRE}">${puce === 'n' ? i + 1 + '.' : '✓'}</td>
+      <td style="font:15px/1.5 ${FONT};color:${TEXTE};padding-bottom:10px">${esc(x)}</td></tr>`).join('')}</table>`
+}
+
+function renderEmail(client, win, hist, texte, umami) {
+  const cur = hist[hist.length - 1]
+  const prev = hist[hist.length - 2]
+  const moisPrec = prev ? prev.nom : ''
+  const d = prev ? cur.contacts - prev.contacts : 0
+  const [couleur, mot] = d > 0 ? [VERT, 'Mois en hausse'] : d < 0 ? [ORANGE, 'Mois plus calme'] : [GRIS, 'Mois stable']
+  const tuiles = [
+    tuile(nb(cur.contacts), 'Demandes de contact', tendance(cur.contacts, prev?.contacts, moisPrec), true),
+    tuile(nb(cur.clicks), 'Visites depuis Google', tendance(cur.clicks, prev?.clicks, moisPrec)),
+    umami?.cur
+      ? tuile(nb(umami.cur.visitors), 'Visiteurs du site', umami.prev ? tendance(umami.cur.visitors, umami.prev.visitors, moisPrec) : '')
+      : tuile(nb(cur.impressions), 'Fois où Google vous a montré', tendance(cur.impressions, prev?.impressions, moisPrec)),
+  ].join('')
+
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(client.brand)}, ${esc(win.label)}</title></head>
+<body style="margin:0;background:${FOND};font-family:${FONT};color:${NUIT}">
+  <div style="max-width:620px;margin:0 auto;padding:24px 12px">
+    <div style="background:${NUIT};color:#fff;border-radius:16px;padding:26px 24px;margin:0 5px">
+      <p style="margin:0 0 4px;color:${OR};font-size:13px;letter-spacing:2px;text-transform:uppercase">Votre site en ${esc(win.label)}</p>
       <h1 style="margin:0;font-size:24px">${esc(client.brand)}</h1>
     </div>
 
-    <p style="font-size:16px;line-height:1.5">Bonjour ${esc(client.clientName)},</p>
-    <p style="font-size:16px;line-height:1.5;color:#374151">Voici le point sur votre site ce mois-ci.</p>
+    <p style="font:16px/1.5 ${FONT};margin:20px 5px 14px">Bonjour ${esc(client.clientName)},</p>
 
-    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:24px;margin:16px 0">
-      <p style="margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#b45309">Demandes de contact générées</p>
-      <p style="margin:0;font-size:40px;font-weight:bold;color:#0a1b2e">${totalContacts}</p>
-      <p style="margin:6px 0 0;color:#374151">📞 ${calls.cur.phone_call} clic(s) sur « Appeler » &nbsp;·&nbsp; ✉️ ${calls.cur.contact_form} formulaire(s)<br>${delta(totalContacts, prevContacts)}</p>
-    </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 5px 8px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-left:5px solid ${couleur}"><tr><td style="padding:4px 0 4px 16px">
+        <div style="font:bold 11px ${FONT};color:${couleur};letter-spacing:2px;text-transform:uppercase;padding-bottom:8px">${mot}</div>
+        ${texte.verdict
+          ? `<div style="font:bold 19px/1.4 ${FONT};color:${NUIT}">${esc(texte.verdict)}</div>`
+          : aCompleter('une ligne « > … » (le verdict du mois, une phrase)', texte)}
+      </td></tr></table>
+    </td></tr></table>
 
-    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:24px;margin:16px 0">
-      <p style="margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#b45309">Visibilité sur Google</p>
-      <p style="margin:0;color:#374151"><strong>${gsc.cur.impressions}</strong> apparitions dans les résultats &nbsp;${delta(gsc.cur.impressions, gsc.prev.impressions)}<br>
-      <strong>${gsc.cur.clicks}</strong> visite(s) depuis la recherche &nbsp;${delta(gsc.cur.clicks, gsc.prev.clicks)}</p>
-    </div>
-${umami?.cur ? `
-    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:24px;margin:16px 0">
-      <p style="margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#b45309">Fréquentation du site</p>
-      <p style="margin:0;color:#374151"><strong>${umami.cur.visitors}</strong> visiteur(s)${umami.prev ? ` &nbsp;${delta(umami.cur.visitors, umami.prev.visitors)}` : ''}<br>
-      <strong>${umami.cur.pageviews}</strong> page(s) consultée(s)${umami.prev ? ` &nbsp;${delta(umami.cur.pageviews, umami.prev.pageviews)}` : ''}</p>
-      ${umami.prev ? '' : '<p style="margin:8px 0 0;font-size:13px;color:#6b7280">Nouveau compteur, plus complet (il compte aussi les visiteurs qui refusent les cookies) : comparaison possible dès le mois prochain.</p>'}
-    </div>
-` : ''}
-    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:24px;margin:16px 0">
-      <p style="margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#b45309">Ce qu'on a fait pour votre visibilité</p>
-      ${seo.html}
-    </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${tuiles}</tr></table>
+    <p style="font:13px/1.5 ${FONT};color:${GRIS};margin:6px 5px 0">Demandes de contact : ${nb(cur.phone_call)} clic${cur.phone_call > 1 ? 's' : ''} sur « Appeler » et ${nb(cur.contact_form)} formulaire${cur.contact_form > 1 ? 's' : ''} envoyé${cur.contact_form > 1 ? 's' : ''}.${umami?.cur && !umami.prev ? ' Nouveau compteur de visiteurs, plus complet : comparaison possible dès le mois prochain.' : ''}</p>
 
-    <p style="font-size:15px;line-height:1.5;color:#374151">Une question, un projet ? Répondez simplement à ce message.</p>
-    <p style="font-size:15px;line-height:1.5;color:#374151">Bien à vous,<br><strong>Cap Horn Communications</strong></p>
-    <p style="font-size:12px;color:#9ca3af;margin-top:24px">Rapport ${esc(win.label)} · ${esc(client.brand)}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px"><tr>
+      <td width="50%" valign="top" style="padding:0 5px">${colonnes(hist, 'impressions', 'Fois où Google vous a montré', NUIT)}</td>
+      <td width="50%" valign="top" style="padding:0 5px">${colonnes(hist, 'clicks', 'Visites depuis Google', AMBRE)}</td>
+    </tr></table>
+${section('Ce qu\'on a fait ce mois-ci', texte.faits.length ? liste(texte.faits, 'v') : aCompleter('3 puces « - … »', texte))}
+${texte.actions.length ? section('Ce dont on a besoin de vous', liste(texte.actions, 'n')) : ''}
+    <p style="font:15px/1.5 ${FONT};color:${TEXTE};margin:18px 5px 0">Une question, un projet ? Répondez simplement à ce message.</p>
+    <p style="font:15px/1.5 ${FONT};color:${TEXTE};margin:14px 5px 0">Bien à vous,<br><strong>Cap Horn Communications</strong></p>
+    <p style="font:12px ${FONT};color:#9ca3af;margin:24px 5px 0">Rapport ${esc(win.label)} · ${esc(client.brand)}</p>
   </div></body></html>`
+}
+
+// Les six derniers mois, du plus ancien au mois du rapport.
+function sixMois(win) {
+  const out = []
+  for (let k = 5; k >= 0; k--) {
+    const y = win.start.getUTCFullYear(), m = win.start.getUTCMonth() - k
+    const start = new Date(Date.UTC(y, m, 1)), end = new Date(Date.UTC(y, m + 1, 0))
+    const f = (o) => new Intl.DateTimeFormat('fr-FR', { ...o, timeZone: 'UTC' }).format(start)
+    out.push({ start, end, nom: f({ month: 'long' }), court: f({ month: 'short' }).replace('.', '') })
+  }
+  return out
 }
 
 // --- main -----------------------------------------------------------------
@@ -202,26 +283,29 @@ mkdirSync(outDir, { recursive: true })
 
 for (const client of targets) {
   try {
-    const [callsCur, callsPrev, gscCur, gscPrev] = await Promise.all([
-      ga4Conversions(client.ga4PropertyId, win.start, win.end),
-      ga4Conversions(client.ga4PropertyId, win.prevStart, win.prevEnd),
-      gscTotals(client.gscDomain, win.start, win.end),
-      gscTotals(client.gscDomain, win.prevStart, win.prevEnd),
-    ])
-    const calls = { cur: callsCur, prev: callsPrev }
-    const gsc = { cur: gscCur, prev: gscPrev }
-    const seo = seoBlock(client.id, win.slug)
+    const hist = await Promise.all(sixMois(win).map(async (mo) => {
+      const [calls, gsc] = await Promise.all([
+        ga4Conversions(client.ga4PropertyId, mo.start, mo.end),
+        gscTotals(client.gscDomain, mo.start, mo.end),
+      ])
+      return { ...mo, ...calls, ...gsc, contacts: calls.phone_call + calls.contact_form }
+    }))
+    const cur = hist[hist.length - 1]
+    const calls = { cur }
+    const gsc = { cur }
+    const texte = lireTexte(client.id, win.slug)
+    const seo = { ready: Boolean(texte.verdict && texte.faits.length) }
     let umami = null
     try {
-      const [cur, prev] = await Promise.all([
+      const [ucur, uprev] = await Promise.all([
         umamiTotals(client.umamiWebsiteId, win.start, win.end),
         umamiTotals(client.umamiWebsiteId, win.prevStart, win.prevEnd),
       ])
-      umami = { cur, prev }
+      umami = { cur: ucur, prev: uprev }
     } catch (e) {
       console.warn(`   ⚠️ Umami ignoré : ${e.message}`)
     }
-    const html = renderEmail(client, win, calls, gsc, seo, umami)
+    const html = renderEmail(client, win, hist, texte, umami)
 
     const file = join(outDir, `${win.slug}-${client.id}.html`)
     writeFileSync(file, html)
@@ -230,7 +314,8 @@ for (const client of targets) {
     console.log(`✅ ${client.brand} — ${win.label}`)
     console.log(`   ${contacts} demande(s) : ${calls.cur.phone_call} appel(s) + ${calls.cur.contact_form} formulaire(s) · Google : ${gsc.cur.impressions} impr / ${gsc.cur.clicks} clics`)
     if (umami?.cur) console.log(`   Umami : ${umami.cur.visitors} visiteurs / ${umami.cur.pageviews} pages vues`)
-    console.log(`   Brouillon : ${file}${seo.ready ? '' : '  ⚠️ topo SEO à compléter'}`)
+    console.log(`   Brouillon : ${file}${seo.ready ? '' : '  ⚠️ texte à compléter (verdict « > » et puces « - »)'}`)
+    for (const a of texte.alertes) console.log(`   ⚠️ trop long — ${a}`)
   } catch (e) {
     console.error(`❌ ${client.brand} : ${e.message}`)
   }
