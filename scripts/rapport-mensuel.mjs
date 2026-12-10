@@ -9,7 +9,8 @@
  *
  * Données : mêmes accès que gsc-report.mjs / ga4-report.mjs (compte de service).
  *   - GA4 : conversions phone_call + contact_form.
- *   - Umami (si `umamiWebsiteId` dans le registre) : visiteurs réels sans cookie,
+ *   - Umami (si `umamiWebsiteId` dans le registre) : visiteurs de France sans cookie
+ *     (les robots des datacenters étrangers sont écartés), provenance, pages vues,
  *     quand la collecte (démarrée le 29/09/2026) couvre tout le mois. Clé d'API
  *     en lecture : UMAMI_API_KEY ou ~/.umami-token. Sans clé : bloc omis.
  *   - GSC : clics + impressions du mois vs mois précédent.
@@ -110,18 +111,45 @@ function umamiKey() {
   return existsSync(f) ? readFileSync(f, 'utf8').trim() : null
 }
 
-// null si pas d'id, pas de clé, ou mois antérieur au début de la collecte.
-async function umamiTotals(websiteId, start, end) {
-  const key = umamiKey()
-  if (!websiteId || !key || start < UMAMI_DEBUT) return null
-  const q = new URLSearchParams({ startAt: String(start.getTime()), endAt: String(end.getTime() + 86_400_000 - 1) })
-  const res = await fetch(`${UMAMI_URL}/api/websites/${websiteId}/stats?${q}`, {
-    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+// Le client lit la fréquentation venue de France : le total mondial est gonflé
+// par des robots de datacenters (États-Unis, Singapour, Allemagne…).
+async function umamiGet(websiteId, chemin, start, end, params = {}) {
+  const q = new URLSearchParams({
+    startAt: String(start.getTime()), endAt: String(end.getTime() + 86_400_000 - 1), country: 'FR', ...params,
+  })
+  const res = await fetch(`${UMAMI_URL}/api/websites/${websiteId}/${chemin}?${q}`, {
+    headers: { Authorization: `Bearer ${umamiKey()}`, Accept: 'application/json' },
   })
   if (!res.ok) throw new Error(`Umami HTTP ${res.status}`)
-  const s = await res.json()
+  return res.json()
+}
+
+// null si pas d'id, pas de clé, ou mois antérieur au début de la collecte.
+async function umamiTotals(websiteId, start, end) {
+  if (!websiteId || !umamiKey() || start < UMAMI_DEBUT) return null
+  const s = await umamiGet(websiteId, 'stats', start, end)
   const v = (x) => Number(typeof x === 'object' && x ? x.value : x) || 0 // Umami 2 {value} / 3 nombre
-  return { visitors: v(s.visitors), pageviews: v(s.pageviews) }
+  return { visitors: v(s.visitors), visits: v(s.visits), pageviews: v(s.pageviews) }
+}
+
+// Détail du mois : provenance, pages les plus vues, appareils, visites par semaine.
+async function umamiDetail(websiteId, start, end) {
+  if (!websiteId || !umamiKey() || start < UMAMI_DEBUT) return null
+  const m = (type, limit) => umamiGet(websiteId, 'metrics', start, end, { type, limit: String(limit) })
+  const [canaux, pages, appareils, serie] = await Promise.all([
+    m('channel', 12), m('path', 5), m('device', 6),
+    umamiGet(websiteId, 'pageviews', start, end, { unit: 'day', timezone: 'Europe/Paris' }),
+  ])
+  const parJour = Object.fromEntries((serie.sessions || []).map((x) => [String(x.x).slice(0, 10), Number(x.y) || 0]))
+  const semaines = []
+  for (let j = 1, fin = end.getUTCDate(); j <= fin; j += 7) {
+    const k = Math.min(j + 6, fin)
+    let n = 0
+    for (let d = j; d <= k; d++) n += parJour[iso(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), d)))] || 0
+    semaines.push({ court: `${j}-${k}${k - j < 6 ? ` (${k - j + 1} j)` : ''}`, visites: n })
+  }
+  const paire = (l) => l.map((x) => [x.x || '', Number(x.y) || 0])
+  return { canaux: paire(canaux), pages: paire(pages), appareils: paire(appareils), semaines }
 }
 
 // --- rendu ----------------------------------------------------------------
@@ -152,16 +180,16 @@ function tuile(valeur, libelle, note, accent) {
 }
 
 // Graphique en colonnes : tables et hauteurs en pixels, seule chose que Gmail rende partout.
-function colonnes(hist, cle, titre, couleur, hauteur = 100) {
+function colonnes(hist, cle, titre, couleur, hauteur = 100, surligner = true) {
   const maxi = Math.max(...hist.map((x) => x[cle]), 1)
   const barres = hist.map((x, i) => {
-    const dernier = i === hist.length - 1
+    const dernier = surligner ? i === hist.length - 1 : true
     const px = Math.max(Math.round((x[cle] / maxi) * hauteur), 3)
     return `<td align="center" valign="bottom" style="padding:0 3px">
       <div style="font:${dernier ? 'bold' : 'normal'} 12px ${FONT};color:${dernier ? NUIT : GRIS};padding-bottom:4px">${nb(x[cle])}</div>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="${px}" style="height:${px}px;background:${dernier ? couleur : '#e7e2d6'};font-size:0;line-height:0">&nbsp;</td></tr></table></td>`
   }).join('')
-  const mois = hist.map((x, i) => `<td align="center" style="font:${i === hist.length - 1 ? 'bold' : 'normal'} 11px ${FONT};color:${i === hist.length - 1 ? NUIT : GRIS};padding-top:6px">${esc(x.court)}</td>`).join('')
+  const mois = hist.map((x, i) => { const g = !surligner || i === hist.length - 1; return `<td align="center" style="font:${g ? 'bold' : 'normal'} 11px ${FONT};color:${g ? NUIT : GRIS};padding-top:6px">${esc(x.court)}</td>` }).join('')
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fff;border:1px solid ${TRAIT};border-radius:12px"><tr><td style="padding:14px 12px 12px">
     <div style="font:bold 11px ${FONT};color:${GRIS};letter-spacing:1px;text-transform:uppercase;padding:0 3px 12px">${esc(titre)}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${barres}</tr><tr>${mois}</tr></table>
@@ -208,6 +236,56 @@ function liste(items, puce) {
       <td style="font:15px/1.5 ${FONT};color:${TEXTE};padding-bottom:10px">${esc(x)}</td></tr>`).join('')}</table>`
 }
 
+function barre(pct, couleur, valeur) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td width="${Math.max(Math.round(pct), 2)}%" style="background:${couleur};height:16px;font-size:0;line-height:0">&nbsp;</td>
+    <td style="font:bold 12px ${FONT};color:${GRIS};padding-left:8px;white-space:nowrap">${valeur}</td></tr></table>`
+}
+function barres(lignes, couleurs) {
+  const maxi = Math.max(...lignes.map(([, n]) => n), 1)
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${lignes.map(([nom, n], i) => `
+    <tr><td width="250" style="font:14px ${FONT};color:${TEXTE};padding:5px 0">${esc(nom)}</td>
+    <td style="padding:5px 0">${barre((n / maxi) * 100, couleurs(i), nb(n))}</td></tr>`).join('')}</table>`
+}
+const CANAUX = [
+  ['Recherche Google et autres moteurs', ['organicSearch', 'paidSearch', 'organicShopping']],
+  ['Accès direct (adresse tapée, favori)', ['direct']],
+  ['Réseaux sociaux et vidéos', ['organicSocial', 'paidSocial', 'organicVideo', 'paidVideo']],
+  ['Autres sites et assistants IA', null],
+]
+function canauxLisibles(canaux) {
+  const connus = new Set(CANAUX.flatMap(([, cs]) => cs || []))
+  return CANAUX.map(([nom, cs]) => [nom, canaux.filter(([c]) => (cs ? cs.includes(c) : !connus.has(c))).reduce((a, [, n]) => a + n, 0)])
+    .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+}
+// « /services/depannage-electrique » → « Dépannage electrique » ; les noms exacts viennent du registre client (pageNames).
+function nomPage(chemin, client) {
+  const c = chemin.replace(/\/+$/, '') || '/'
+  if (client.pageNames?.[c]) return client.pageNames[c]
+  if (c === '/') return 'Accueil'
+  const d = c.split('/').pop().replace(/-/g, ' ')
+  return d.charAt(0).toUpperCase() + d.slice(1)
+}
+const sousTitre = (t) => `<p style="margin:16px 0 6px;font:bold 11px ${FONT};color:${GRIS};letter-spacing:1px;text-transform:uppercase">${t}</p>`
+const mini = (valeur, libelle) => `<td width="25%" align="center" style="padding:4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${FOND};border-radius:10px"><tr><td align="center" style="padding:12px 4px"><div style="font:bold 22px/1 ${FONT};color:${NUIT}">${valeur}</div><div style="font:12px ${FONT};color:${GRIS};padding-top:6px">${esc(libelle)}</div></td></tr></table></td>`
+
+function frequentation(client, win, umami) {
+  if (!umami?.cur || !umami.detail) return ''
+  const { cur, detail } = umami
+  const tel = detail.appareils.filter(([x]) => x === 'mobile' || x === 'tablet').reduce((a, [, n]) => a + n, 0)
+  const tout = detail.appareils.reduce((a, [, n]) => a + n, 0) || 1
+  return section('La fréquentation de votre site', `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        ${mini(nb(cur.visitors), 'visiteurs')}${mini(nb(cur.visits), 'visites')}${mini(nb(cur.pageviews), 'pages consultées')}${mini(`${Math.round((tel / tout) * 100)} %`, 'sur téléphone')}
+      </tr></table>
+      <div style="padding-top:12px">${colonnes(detail.semaines, 'visites', `Visites par semaine en ${win.start.toLocaleDateString('fr-FR', { month: 'long', timeZone: 'UTC' })}`, GRIS, 70, false)}</div>
+      ${sousTitre('D\'où viennent vos visiteurs')}
+      ${barres(canauxLisibles(detail.canaux), (i) => (i === 0 ? AMBRE : GRIS))}
+      ${sousTitre('Les pages les plus vues')}
+      ${barres(detail.pages.map(([p, n]) => [nomPage(p, client), n]), () => '#e7e2d6')}
+      <p style="font:13px/1.5 ${FONT};color:${GRIS};margin:12px 0 0">Visiteurs situés en France, comptés sans cookie. Les robots qui parcourent le site depuis l'étranger sont écartés.</p>`)
+}
+
 function renderEmail(client, win, hist, texte, umami) {
   const cur = hist[hist.length - 1]
   const prev = hist[hist.length - 2]
@@ -248,6 +326,7 @@ function renderEmail(client, win, hist, texte, umami) {
       <td width="50%" valign="top" style="padding:0 5px">${colonnes(hist, 'impressions', 'Fois où Google vous a montré', NUIT)}</td>
       <td width="50%" valign="top" style="padding:0 5px">${colonnes(hist, 'clicks', 'Visites depuis Google', AMBRE)}</td>
     </tr></table>
+${frequentation(client, win, umami)}
 ${section('Ce qu\'on a fait ce mois-ci', texte.faits.length ? liste(texte.faits, 'v') : aCompleter('3 puces « - … »', texte))}
 ${texte.actions.length ? section('Ce dont on a besoin de vous', liste(texte.actions, 'n')) : ''}
     <p style="font:15px/1.5 ${FONT};color:${TEXTE};margin:18px 5px 0">Une question, un projet ? Répondez simplement à ce message.</p>
@@ -297,11 +376,12 @@ for (const client of targets) {
     const seo = { ready: Boolean(texte.verdict && texte.faits.length) }
     let umami = null
     try {
-      const [ucur, uprev] = await Promise.all([
+      const [ucur, uprev, detail] = await Promise.all([
         umamiTotals(client.umamiWebsiteId, win.start, win.end),
         umamiTotals(client.umamiWebsiteId, win.prevStart, win.prevEnd),
+        umamiDetail(client.umamiWebsiteId, win.start, win.end),
       ])
-      umami = { cur: ucur, prev: uprev }
+      umami = { cur: ucur, prev: uprev, detail }
     } catch (e) {
       console.warn(`   ⚠️ Umami ignoré : ${e.message}`)
     }
@@ -313,7 +393,7 @@ for (const client of targets) {
     const contacts = calls.cur.phone_call + calls.cur.contact_form
     console.log(`✅ ${client.brand} — ${win.label}`)
     console.log(`   ${contacts} demande(s) : ${calls.cur.phone_call} appel(s) + ${calls.cur.contact_form} formulaire(s) · Google : ${gsc.cur.impressions} impr / ${gsc.cur.clicks} clics`)
-    if (umami?.cur) console.log(`   Umami : ${umami.cur.visitors} visiteurs / ${umami.cur.pageviews} pages vues`)
+    if (umami?.cur) console.log(`   Umami (France) : ${umami.cur.visitors} visiteurs / ${umami.cur.pageviews} pages vues`)
     console.log(`   Brouillon : ${file}${seo.ready ? '' : '  ⚠️ texte à compléter (verdict « > » et puces « - »)'}`)
     for (const a of texte.alertes) console.log(`   ⚠️ trop long — ${a}`)
   } catch (e) {
