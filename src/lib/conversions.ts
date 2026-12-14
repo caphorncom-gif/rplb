@@ -5,6 +5,7 @@ import { track as vercelTrack } from '@vercel/analytics'
  * - Dans **GA4** : événements nommés, à marquer comme « Événement clé »
  *   (Admin → Événements) une fois qu'ils remontent.
  * - Dans **Vercel Web Analytics** : visibles comme *Custom Events*.
+ * - Dans **Umami** (audience réelle, sans cookie) : événements du même nom.
  */
 export type ConversionName = 'phone_call' | 'contact_form' | 'email_click'
 
@@ -19,6 +20,14 @@ export const recordConversion = (name: ConversionName, props: ConversionProps = 
   // Google Analytics 4 — événement nommé
   if (typeof window !== 'undefined' && window.gtag) {
     window.gtag('event', name, props)
+  }
+
+  // Umami — même événement, pour compter les contacts dans l'audience réelle
+  // (script chargé en defer : absent tant qu'il n'est pas prêt ou s'il est bloqué)
+  try {
+    window.umami?.track(name, props)
+  } catch {
+    /* Umami indisponible — on ignore */
   }
 
   // Vercel Web Analytics — événement personnalisé (no-op hors production)

@@ -18,6 +18,7 @@ declare global {
   interface Window {
     gtag: (...args: any[]) => void
     dataLayer: any[]
+    umami?: { track: (eventName: string, data?: Record<string, unknown>) => void }
   }
 }
 
