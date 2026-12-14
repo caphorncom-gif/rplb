@@ -460,6 +460,7 @@ ${contactBlock()}`)
 <h1>${esc(servicesPage.h1)}</h1>
 <p>${esc(servicesPage.intro)}</p>
 ${serviceCards(servicesSorted)}
+<p>${esc(servicesPage.cityLink.before)}<a href="/electricien/${esc(servicesPage.cityLink.slug)}">${esc(servicesPage.cityLink.anchor)}</a>${esc(servicesPage.cityLink.after)}</p>
 ${contactBlock()}`)
 
   const a = aboutPage

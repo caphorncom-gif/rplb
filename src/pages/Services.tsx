@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ServiceCard } from '../components/ServiceCard'
 import { SEO } from '../components/SEO'
 import { ContactCTA } from '../components/ContactCTA'
@@ -90,6 +91,16 @@ export const Services = () => {
               })}
             </div>
           )}
+          <p className="mt-12 text-center text-gray-700 max-w-2xl mx-auto">
+            {servicesPage.cityLink.before}
+            <Link
+              to={`/electricien/${servicesPage.cityLink.slug}`}
+              className="text-primary font-semibold underline hover:text-primary-dark"
+            >
+              {servicesPage.cityLink.anchor}
+            </Link>
+            {servicesPage.cityLink.after}
+          </p>
         </div>
       </section>
 

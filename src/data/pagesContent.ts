@@ -205,6 +205,14 @@ export const servicesPage = {
   h1: "Nos services d'électricité",
   intro:
     "Solutions complètes pour tous vos besoins en électricité, de l'installation à la maintenance. Pour particuliers et professionnels.",
+  // Lien contextuel vers la page commune la mieux placée en page 2 de Google
+  // (« electricien creil », pos. 13 au 11/12/2026). Lu par Services.tsx ET prerender.mjs.
+  cityLink: {
+    before: 'Vous habitez Creil ou le bassin creillois ? Voyez notre page ',
+    slug: 'creil',
+    anchor: 'électricien à Creil',
+    after: ' : dépannage, rénovation de tableau et mise aux normes.',
+  },
 }
 
 // --- /about ------------------------------------------------------------------
