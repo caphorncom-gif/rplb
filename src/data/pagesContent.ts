@@ -272,6 +272,16 @@ export const aboutPage = {
 
 // --- Pied de page --------------------------------------------------------------
 
+// Menu du haut : lu par Header.tsx et par scripts/prerender.mjs, pour que
+// l'accueil et /services soient liés depuis toutes les pages dès le HTML servi.
+export const headerNavLinks = [
+  { path: '/', label: 'Accueil' },
+  { path: '/services', label: 'Services' },
+  { path: '/realisations', label: 'Réalisations' },
+  { path: '/blog', label: 'Blog' },
+  { path: '/contact', label: 'Contact' },
+]
+
 export const footerContent = {
   description:
     "Artisans électriciens dans l'Oise depuis plus de 25 ans. Installation, dépannage, rénovation électrique et domotique — travail soigné, devis gratuit.",

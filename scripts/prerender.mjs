@@ -248,6 +248,14 @@ const telHref = (phone) => `tel:${String(phone).replace(/\s/g, '')}`
 // dans main() une fois `pagesContent.ts` chargé.
 let footerHtml = ''
 
+// Menu du haut pré-rendu, mêmes liens que Header.tsx (pagesContent.headerNavLinks).
+let headerHtml = ''
+
+const buildHeader = (links) =>
+  `<nav aria-label="Menu principal">${links
+    .map((l) => `<a href="${esc(l.path)}">${esc(l.label)}</a>`)
+    .join(' &middot; ')}</nav>`
+
 /**
  * Pied de page : miroir de Footer.tsx (liens services, pages, communes,
  * coordonnées). C'est lui qui relie /about et /urgence depuis toutes les pages.
@@ -276,6 +284,7 @@ ${list([
 /** Enveloppe de mise en page du contenu pré-rendu (visible avant le montage React). */
 const shellLayout = (inner) => `
 <div style="font-family:Archivo,system-ui,-apple-system,sans-serif;color:#0A1B2E;max-width:960px;margin:0 auto;padding:2rem 1.25rem;line-height:1.6">
+${headerHtml}
 ${inner}
 <p style="margin-top:2rem"><a href="/contact">Demander un devis gratuit</a> &middot; <a href="tel:+33786172282">${esc(PHONE)}</a></p>
 ${footerHtml}
@@ -497,6 +506,7 @@ async function main() {
     'src/data/servicesContent.ts'
   )
   footerHtml = buildFooter(content.footerContent)
+  headerHtml = buildHeader(content.headerNavLinks)
   const cities = Object.values(LOCAL_CITIES)
   const indexedCities = cities.filter(shouldIndexCity).sort((a, b) => b.priority - a.priority)
 
