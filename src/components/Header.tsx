@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Phone, Menu, X, Clock, MapPin, FileText } from 'lucide-react'
+import { headerNavLinks as navLinks } from '../data/pagesContent'
 
 export const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -21,14 +22,6 @@ export const Header = () => {
       return () => window.removeEventListener('scroll', handleScroll)
     }
   }, [])
-
-  const navLinks = [
-    { path: '/', label: 'Accueil' },
-    { path: '/services', label: 'Services' },
-    { path: '/realisations', label: 'Réalisations' },
-    { path: '/blog', label: 'Blog' },
-    { path: '/contact', label: 'Contact' },
-  ]
 
   const isActive = (path: string) => {
     if (path === '/') {
